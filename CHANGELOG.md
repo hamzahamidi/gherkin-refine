@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.10 (2026-12-13)
+
+Updates file discovery to Glob 15 and @cucumber/messages to 35. File discovery results are unchanged. Includes development dependency and CI action updates. The minimum Node.js version remains 22.18.0.
+
 ## 1.4.9 (2026-11-23)
 
 Updates Gherkin parsing to @cucumber/gherkin 43, which accepts @cucumber/messages up to 35. Includes development dependency and CI action updates. The minimum Node.js version remains 22.18.0.
