@@ -15,8 +15,6 @@ updates:
           - "@vitest/coverage-v8"
         update-types:
           - major
-          - minor
-          - patch
       routine-npm:
         applies-to: version-updates
         patterns:

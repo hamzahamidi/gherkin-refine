@@ -80,7 +80,7 @@
   },
   "dependencies": {
     "@cucumber/gherkin": "^43.0.0",
-    "@cucumber/messages": "^34.2.1",
+    "@cucumber/messages": "^35.0.0",
     "commander": "^15.0.0",
     "glob": "^14.0.3",
     "minimatch": "^11.0.9"
@@ -88,16 +88,16 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.0.0",
-    "@vitest/coverage-v8": "^5.0.4",
+    "@vitest/coverage-v8": "^5.1.2",
     "ajv": "^8.20.0",
     "eslint": "^10.12.0",
     "fast-check": "^4.10.2",
     "globals": "^17.13.0",
-    "mermaid": "12.3.0",
+    "mermaid": "12.4.0",
     "typescript": "^6.0.0",
     "typescript-eslint": "^8.56.0",
     "vitepress": "1.6.4",
-    "vitest": "^5.0.4"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "mermaid": {
