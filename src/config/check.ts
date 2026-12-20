@@ -1,13 +1,16 @@
-import type { LoadedConfig } from "./index.js";
+import type { EffectiveConfig, LoadedConfig } from "./index.js";
 import type { RuleSetting, Severity } from "../types.js";
 import { ConfigError } from "./errors.js";
-import { effectiveConfig } from "./resolution.js";
 import { configuredRuleIds, normalizeRuleSetting } from "./settings.js";
 
-export function validateConfiguration(loaded: LoadedConfig, filePaths: readonly string[], cwd: string): void {
+export function validateConfiguration(
+  loaded: LoadedConfig,
+  file?: { readonly path: string; readonly settings: EffectiveConfig }
+): void {
   const configured = configuredRuleIds(loaded.config);
   assertNoDuplicateLegacyRules(loaded.legacyRuleIds, configured);
-  const entries = effectiveRuleEntries(loaded, filePaths, cwd);
+  if (file) validateFileConfiguration(loaded, file.path, file.settings);
+  const entries: ConfiguredRuleEntry[] = [];
   appendConfiguredRules(entries, loaded.config.rules, "configuration");
   for (const override of loaded.config.overrides ?? []) {
     appendConfiguredRules(entries, override.rules, "configuration override");
@@ -29,12 +32,9 @@ function assertNoDuplicateLegacyRules(legacyRuleIds: ReadonlyMap<string, string>
   }
 }
 
-function effectiveRuleEntries(loaded: LoadedConfig, filePaths: readonly string[], cwd: string): ConfiguredRuleEntry[] {
-  const entries: ConfiguredRuleEntry[] = [];
-  for (const filePath of filePaths) {
-    for (const [id, setting] of effectiveConfig(loaded, filePath, cwd).rules) entries.push({ id, setting, filePath });
-  }
-  return entries;
+export function validateFileConfiguration(loaded: LoadedConfig, filePath: string, effective: EffectiveConfig): void {
+  const entries = Array.from(effective.rules, ([id, setting]) => ({ id, setting, filePath }));
+  validateRuleEntries(loaded, entries);
 }
 
 function appendConfiguredRules(

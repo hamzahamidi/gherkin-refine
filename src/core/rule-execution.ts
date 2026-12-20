@@ -1,5 +1,5 @@
 import type { Diagnostic, LintDocument, RuleModule, Severity } from "../types.js";
-import { effectiveConfig, type LoadedConfig } from "../config/index.js";
+import type { EffectiveConfig, LoadedConfig } from "../config/index.js";
 import { LintExecutionError, throwIfAborted } from "./errors.js";
 import { compareText } from "./ordering.js";
 
@@ -22,18 +22,17 @@ export async function runFileRules(
 export async function runProjectRules(
   documents: readonly LintDocument[],
   loaded: LoadedConfig,
-  cwd: string,
+  settingsByPath: ReadonlyMap<string, EffectiveConfig>,
   signal?: AbortSignal
 ): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   throwIfAborted(signal);
   if (documents.length === 0) return diagnostics;
 
-  const settingsByFile = new Map(documents.map((document) => [document.filePath, effectiveConfig(loaded, document.filePath, cwd).rules]));
   for (const [ruleId, rule] of [...loaded.projectRules.entries()].sort(([left], [right]) => compareText(left, right))) {
     throwIfAborted(signal);
     const settings = documents.flatMap((document) => {
-      const setting = settingsByFile.get(document.filePath)?.get(ruleId);
+      const setting = settingsByPath.get(document.filePath)?.rules.get(ruleId);
       return setting && setting.severity !== "off" ? [{ document, setting }] : [];
     });
     const first = settings[0];
@@ -44,7 +43,7 @@ export async function runProjectRules(
       options: first.setting.options ?? rule.meta.defaultOptions ?? {},
       signal: signal ?? new AbortController().signal,
       report(input: Diagnostic) {
-        const fileSetting = settingsByFile.get(input.filePath)?.get(ruleId);
+        const fileSetting = settingsByPath.get(input.filePath)?.rules.get(ruleId);
         if (!fileSetting || fileSetting.severity === "off") return;
         const { fix, ...withoutFix } = input;
         diagnostics.push({ ...withoutFix, ruleId, severity: fileSetting.severity });

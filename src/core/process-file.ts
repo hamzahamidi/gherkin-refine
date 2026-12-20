@@ -1,5 +1,5 @@
 import type { Diagnostic, LintDocument, LintOptions, RuleFix } from "../types.js";
-import { effectiveConfig, type LoadedConfig } from "../config/index.js";
+import type { EffectiveConfig, LoadedConfig } from "../config/index.js";
 import { parseGherkin } from "../parser/document.js";
 import { applySuppressions } from "./suppressions.js";
 import { LintExecutionError, throwIfAborted } from "./errors.js";
@@ -9,6 +9,7 @@ import { runFileRules } from "./rule-execution.js";
 export interface SourceFile {
   readonly absolutePath: string;
   readonly displayPath: string;
+  readonly settings: EffectiveConfig;
   source: string;
 }
 
@@ -31,18 +32,14 @@ interface FixPassResult {
 export async function processOne(
   file: SourceFile,
   loaded: LoadedConfig,
-  cwd: string,
-  options: LintOptions,
-  allowFixes: boolean
+  options: LintOptions
 ): Promise<ProcessedFile> {
   throwIfAborted(options.signal);
-  const effective = effectiveConfig(loaded, file.displayPath, cwd);
-  const canFix = allowFixes && options.fix === true;
+  const canFix = options.fix === true;
   const maxPasses = loaded.config.maxFixPasses ?? 10;
-  const passResult = await runFixPasses(file, loaded, effective.rules, options, canFix, maxPasses);
+  const passResult = await runFixPasses(file, loaded, file.settings.rules, options, canFix, maxPasses);
   const diagnostics = addFixPassLimit(passResult, file, canFix, maxPasses);
-  const dryRun = allowFixes && options.fixDryRun === true;
-  const preview = dryRun ? previewFixes(passResult.document, diagnostics, file.displayPath) : undefined;
+  const preview = options.fixDryRun ? previewFixes(passResult.document, diagnostics, file.displayPath) : undefined;
   const finalDiagnostics = preview ? [...diagnostics, ...preview.conflicts] : diagnostics;
   const output = passResult.source !== file.source ? passResult.source : undefined;
 
@@ -58,7 +55,7 @@ export async function processOne(
 async function runFixPasses(
   file: SourceFile,
   loaded: LoadedConfig,
-  rules: ReturnType<typeof effectiveConfig>["rules"],
+  rules: EffectiveConfig["rules"],
   options: LintOptions,
   canFix: boolean,
   maxPasses: number

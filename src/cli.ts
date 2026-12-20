@@ -2,10 +2,10 @@
 import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { effectiveConfig, loadConfig, type LoadedConfig } from "./config/index.js";
+import { effectiveConfig, loadConfig, validateConfiguration, type LoadedConfig } from "./config/index.js";
 import { configuredRuleIds } from "./config/settings.js";
 import { migrateLegacyFile } from "./compat/migrate.js";
-import { lintFiles, lintText } from "./core/engine.js";
+import { lintFilesWithConfig, lintTextWithConfig } from "./core/engine.js";
 import { compareText } from "./core/ordering.js";
 import { formatResult, type FormatterName } from "./formatters/index.js";
 import type { LintOptions, LintResult, RuleMeta, Severity } from "./types.js";
@@ -97,11 +97,11 @@ async function executeLint(paths: readonly string[], rawOptions: Record<string, 
   }
   if (runIntrospection(rawOptions, loaded, format, cwd)) return;
 
-  const lintOptions = buildLintOptions(rawOptions, cwd, configPath, ignorePatterns);
+  const lintOptions = buildLintOptions(rawOptions, cwd);
   if (loaded.legacyUnsupported) {
     process.stderr.write(`warning: .gherkin-lintrc rules not fully checked: ${loaded.legacyUnsupported.join(", ")}. Run "gherkin-refine migrate --dry-run" for details.\n`);
   }
-  const result = await runLint(paths, rawOptions, lintOptions);
+  const result = await runLint(paths, rawOptions, lintOptions, loaded);
   process.stdout.write(formatResult(result, format, { cwd, quiet: rawOptions.quiet === true, ruleMetadata: ruleMetadataOf(loaded) }));
   process.exitCode = exitCodeFor(result, rawOptions.maxWarnings);
 }
@@ -130,31 +130,24 @@ function runIntrospection(rawOptions: Record<string, unknown>, loaded: LoadedCon
   return true;
 }
 
-function buildLintOptions(
-  rawOptions: Record<string, unknown>,
-  cwd: string,
-  configPath: string | undefined,
-  ignorePatterns: readonly string[] | undefined
-): LintOptions {
+function buildLintOptions(rawOptions: Record<string, unknown>, cwd: string): LintOptions {
   return {
     cwd,
-    ...(configPath ? { configPath } : {}),
     ...(typeof rawOptions.maxDiagnostics === "number" ? { maxDiagnostics: rawOptions.maxDiagnostics } : {}),
     ...(typeof rawOptions.maxWarnings === "number" ? { maxWarnings: rawOptions.maxWarnings } : {}),
     ...(typeof rawOptions.concurrency === "number" ? { concurrency: rawOptions.concurrency } : {}),
     ...(rawOptions.absolutePaths === true ? { absolutePaths: true } : {}),
     ...(rawOptions.fix === true ? { fix: true } : {}),
     ...(rawOptions.fixDryRun === true ? { fixDryRun: true } : {}),
-    ...(rawOptions.reportUnusedDisableDirectives === true ? { reportUnusedDisableDirectives: true } : {}),
-    ...(ignorePatterns ? { ignorePatterns } : {})
+    ...(rawOptions.reportUnusedDisableDirectives === true ? { reportUnusedDisableDirectives: true } : {})
   };
 }
 
-async function runLint(paths: readonly string[], rawOptions: Record<string, unknown>, lintOptions: LintOptions): Promise<LintResult> {
-  if (rawOptions.stdin !== true) return lintFiles(paths, lintOptions);
+async function runLint(paths: readonly string[], rawOptions: Record<string, unknown>, lintOptions: LintOptions, loaded: LoadedConfig): Promise<LintResult> {
+  if (rawOptions.stdin !== true) return lintFilesWithConfig(paths, lintOptions, loaded);
   if (paths.length > 0) throw new Error("Paths cannot be combined with --stdin.");
   const source = await readStdin();
-  return lintText(source, { ...lintOptions, filePath: typeof rawOptions.stdinFilename === "string" ? rawOptions.stdinFilename : "<stdin>" });
+  return lintTextWithConfig(source, { ...lintOptions, filePath: typeof rawOptions.stdinFilename === "string" ? rawOptions.stdinFilename : "<stdin>" }, loaded);
 }
 
 function ruleMetadataOf(loaded: LoadedConfig): Readonly<Record<string, RuleMeta>> {
@@ -166,6 +159,7 @@ function ruleMetadataOf(loaded: LoadedConfig): Readonly<Record<string, RuleMeta>
 
 function printEffectiveConfig(loaded: LoadedConfig, printConfig: string, cwd: string): void {
   const effective = effectiveConfig(loaded, resolve(cwd, printConfig), cwd);
+  validateConfiguration(loaded, { path: printConfig, settings: effective });
   const output = {
     filePath: printConfig.replaceAll("\\", "/"),
     ignored: effective.ignored,
