@@ -203,3 +203,57 @@ describe("plugin configuration", () => {
     ]);
   });
 });
+
+describe("explicit plugin names", () => {
+  it.each(["mjs", "ts"])("registers imported plugins and presets from a %s config", async (extension) => {
+    const cwd = await tempDirectory();
+    await mkdir(join(cwd, "local"));
+    await mkdir(join(cwd, "another"));
+    const plugin = (message: string) => `export default {
+      rules: { check: { meta: { description: "fixture", category: "correctness", recommended: false }, run({ report }) {
+        report({ message: ${JSON.stringify(message)}, start: { line: 1, column: 1 } });
+      } } }, configs: { preset: { rules: { check: "warn" } } }
+    };`;
+    await writeFile(join(cwd, "local", "shared.mjs"), plugin("local"));
+    await writeFile(join(cwd, "another", "shared.mjs"), plugin("another"));
+    await writeFile(join(cwd, `gherkin-refine.config.${extension}`), `
+      import local from "./local/shared.mjs";
+      import another from "./another/shared.mjs";
+      export default { plugins: { local, another }, extends: ["local/preset", "another/preset"] };
+    `);
+    await writeFile(join(cwd, "a.feature"), "Feature: Example\n");
+    const result = await lintFiles(["a.feature"], { cwd });
+    expect(result.results[0]?.diagnostics).toMatchObject([
+      { ruleId: "another/check", severity: "warn", message: "another" },
+      { ruleId: "local/check", severity: "warn", message: "local" }
+    ]);
+  });
+
+  it("uses the entry selected by the config for ESM and CommonJS", async () => {
+    const cwd = await tempDirectory();
+    const modules = join(cwd, "node_modules");
+    await mkdir(join(modules, "dual"), { recursive: true });
+    await mkdir(join(modules, "esm-only"));
+    await writeFile(join(modules, "dual", "package.json"), '{"exports":{"import":"./import.mjs","require":"./require.cjs"}}');
+    await writeFile(join(modules, "esm-only", "package.json"), '{"exports":{"import":"./index.mjs"}}');
+    await writeFile(join(modules, "dual", "import.mjs"), 'export default { configs: { esm: {} } };');
+    await writeFile(join(modules, "dual", "require.cjs"), 'module.exports = { configs: { commonjs: {} } };');
+    await writeFile(join(modules, "esm-only", "index.mjs"), 'export default { configs: { only: {} } };');
+    await writeFile(join(cwd, "gherkin-refine.config.mjs"), `
+      import { createRequire } from "node:module";
+      import dual from "dual";
+      import only from "esm-only";
+      const require = createRequire(import.meta.url);
+      export default {
+        plugins: { dual, only, commonjs: require("dual") },
+        extends: ["dual/esm", "only/only", "commonjs/commonjs"]
+      };
+    `);
+    const loaded = await loadConfig(cwd);
+    expect([...loaded.pluginNames.keys()]).toEqual(["dual", "only", "commonjs"]);
+  });
+
+  it.each([{ "": {} }, { "a/b": {} }, { team: "package-name" }])("rejects malformed plugin maps %j", async (plugins) => {
+    await expect(loadConfigObject(await tempDirectory(), { plugins } as LintConfig)).rejects.toThrow("imported plugin object");
+  });
+});

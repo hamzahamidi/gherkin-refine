@@ -8,7 +8,7 @@ const FIELD_CHECKS: readonly FieldCheck[] = [
   ["rules", isRecord, "Configuration field rules must be an object."],
   ["overrides", (value) => Array.isArray(value) && value.every(isRecord), "Configuration field overrides must be an array of objects."],
   ["ignores", isStringArray, "Configuration field ignores must be an array of glob patterns."],
-  ["plugins", isStringArray, "Configuration field plugins must be an array of package names."],
+  ["plugins", (value) => isStringArray(value) || isRecord(value), "Configuration field plugins must be an array of package names or a map of imported plugins."],
   ["reportUnusedDisableDirectives", (value) => typeof value === "boolean", "Configuration field reportUnusedDisableDirectives must be a boolean."],
   ["maxConcurrency", isPositiveInteger, "Configuration field maxConcurrency must be a positive integer."],
   ["maxFixPasses", isPositiveInteger, "Configuration field maxFixPasses must be a positive integer."]

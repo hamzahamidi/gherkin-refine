@@ -40,6 +40,22 @@ export default {
 
 Rule calls may return a Promise. The engine awaits every call. A rejected rule fails linting with exit code 2 and identifies the plugin, rule, and file. Plugin imports resolve from the configuration directory. Missing plugins are not installed. There is no plugin sandbox and no network access in core rules.
 
+## Import a plugin under an explicit name
+
+In JS or TS configuration, import the plugin and give it a name in the `plugins` map. That name is the prefix for its rules and presets.
+
+```js
+import team from "gherkin-refine-plugin-company";
+
+export default {
+  plugins: { company: team },
+  extends: ["recommended", "company/recommended"],
+  rules: { "company/company-tag-policy": "warn" }
+};
+```
+
+Node chooses the package entry for the import. For a package with separate ESM and CommonJS entries, use `createRequire(import.meta.url)` if your config needs the CommonJS entry. JSON configs can continue using their existing list of plugin names in this release.
+
 ## Rule IDs
 
 A rule ID is the plugin namespace, a slash, and the rule key. The namespace is the last segment of the plugin's package name without a `gherkin-refine-plugin-`, `gherkinlint-plugin-` or `eslint-plugin-` prefix, so `gherkin-refine-plugin-company` and `@acme/gherkin-refine-plugin-company` both give `company/company-tag-policy`. A plugin loaded from a path with no `package.json` above it takes its file name without the extension as namespace, so `./plugin/max-tags.ts` gives `max-tags/max-scenario-tags`. The earlier ID with the extension, `max-tags.ts/max-scenario-tags`, still works in configuration and suppression comments.

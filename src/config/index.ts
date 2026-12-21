@@ -77,13 +77,18 @@ export async function loadConfigObject(
   options: LoadConfigOptions = {}
 ): Promise<LoadedConfig> {
   validateConfigShape(input);
-  const pluginSpecifiers = input.plugins ?? [];
-  if (!Array.isArray(pluginSpecifiers) || !pluginSpecifiers.every((item) => typeof item === "string")) {
-    throw new ConfigError("Configuration field plugins must be an array of package names.");
-  }
-  const plugins = await loadPlugins(pluginResolutionDirectory, pluginSpecifiers);
   const registries = createConfigRegistries();
-  for (const plugin of plugins) registerPlugin(plugin, registries);
+  const plugins = input.plugins ?? [];
+  if (isRecord(plugins)) {
+    for (const [namespace, module] of Object.entries(plugins)) {
+      if (!/^[^/\s]+$/.test(namespace) || !isRecord(module)) {
+        throw new ConfigError(`Plugin ${JSON.stringify(namespace)} must have a non-empty namespace without slashes or whitespace and an imported plugin object.`);
+      }
+      registerPlugin({ namespace, specifier: namespace, module }, registries);
+    }
+  } else {
+    for (const plugin of await loadPlugins(pluginResolutionDirectory, plugins)) registerPlugin(plugin, registries);
+  }
   const merged = mergePresets(input, registries.presets);
   const legacyIgnores = options.ignorePatterns ?? await readLegacyIgnoreFile(cwd);
   const config = legacyIgnores.length > 0 ? { ...merged, ignores: [...(merged.ignores ?? []), ...legacyIgnores] } : merged;
@@ -104,7 +109,7 @@ interface ConfigRegistries {
   readonly presets: Map<string, LintConfig>;
 }
 
-type LoadedPlugin = Awaited<ReturnType<typeof loadPlugins>>[number];
+type LoadedPlugin = Omit<Awaited<ReturnType<typeof loadPlugins>>[number], "path">;
 
 function createConfigRegistries(): ConfigRegistries {
   const presets = new Map<string, LintConfig>();
@@ -197,7 +202,9 @@ function mergeConfigs(left: LintConfig, right: LintConfig): LintConfig {
     rules: { ...left.rules, ...right.rules },
     overrides: [...(left.overrides ?? []), ...(right.overrides ?? [])],
     ignores: [...(left.ignores ?? []), ...(right.ignores ?? [])],
-    plugins: [...(left.plugins ?? []), ...(right.plugins ?? [])]
+    plugins: isRecord(left.plugins) || isRecord(right.plugins)
+      ? { ...(isRecord(left.plugins) ? left.plugins : {}), ...(isRecord(right.plugins) ? right.plugins : {}) }
+      : [...(left.plugins ?? []), ...(right.plugins ?? [])]
   };
 }
 
