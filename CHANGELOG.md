@@ -1,8 +1,16 @@
 # Changelog
 
+## 2.0.0 (2026-12-21)
+
+Registers plugins as imported objects with explicit namespaces. Convert string lists in JS and TS configs or move a JSON config that lists plugins to JS or TS. Config inspection reports plugin namespaces.
+
+Sets project-rule options once at the top level. Overrides can set project-rule severity per file. An override containing project-rule options is a configuration error.
+
+See the [2.0 upgrade guide](docs/upgrade-2.md) for ESM, CommonJS, JSON, project-rule, and CLI migration examples.
+
 ## 2.0.0-rc.1 (2026-12-21)
 
-Requires imported plugin objects with explicit namespaces. Sets project-rule options at the top level and rejects option overrides. Config inspection reports plugin namespaces. See the [2.0 upgrade guide](docs/upgrade-2.md) for migration examples and changes to errors and output.
+Publishes the first 2.0 candidate under npm's `next` tag for migration testing.
 
 ## 1.5.0 (2026-12-21)
 
