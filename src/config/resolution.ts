@@ -2,7 +2,7 @@ import { isAbsolute, relative } from "node:path";
 import { minimatch } from "minimatch";
 import type { EffectiveConfig, LoadedConfig } from "./index.js";
 import type { RuleSetting, Severity } from "../types.js";
-import { normalizeRuleSetting } from "./settings.js";
+import { normalizeRuleSetting, projectRuleOptions } from "./settings.js";
 
 export function effectiveConfig(
   loaded: LoadedConfig,
@@ -22,7 +22,9 @@ export function effectiveConfig(
   const rules = new Map<string, Readonly<{ severity: Severity; options: unknown }>>();
   for (const [id, setting] of settings) {
     const normalized = normalizeRuleSetting(setting);
-    rules.set(id, normalized);
+    rules.set(id, loaded.projectRules.has(id)
+      ? { severity: normalized.severity, options: projectRuleOptions(loaded.config, id) }
+      : normalized);
   }
   return { rules, ignored };
 }

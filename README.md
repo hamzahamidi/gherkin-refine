@@ -142,6 +142,8 @@ Plugins can export file rules, project rules, and named presets. TypeScript auth
 
 See the [plugin guide](https://hamidihamza.com/gherkin-refine/plugins) for a complete typed example.
 
+Upgrading an existing configuration? See the [2.0 upgrade guide](docs/upgrade-2.md).
+
 ## Contributing
 
 ```sh

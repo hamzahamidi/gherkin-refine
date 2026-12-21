@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-rc.1
+
+Requires imported plugin objects with explicit namespaces. Sets project-rule options at the top level and rejects option overrides. Config inspection reports plugin namespaces. See the [2.0 upgrade guide](docs/upgrade-2.md) for migration examples and changes to errors and output.
+
 
 Supports explicit names for imported plugins in JS and TS configs.
 

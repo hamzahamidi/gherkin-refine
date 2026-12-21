@@ -3,7 +3,6 @@ import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import type * as Config from "./config/index.js";
-import { configuredRuleIds } from "./config/settings.js";
 import { compareText } from "./core/ordering.js";
 import type { FormatterName } from "./formatters/index.js";
 import type { LintOptions, LintResult, RuleMeta, Severity } from "./types.js";
@@ -91,10 +90,6 @@ async function executeLint(paths: readonly string[], rawOptions: Record<string, 
   const ignorePatterns = Array.isArray(rawOptions.ignore) ? rawOptions.ignore as readonly string[] : undefined;
   const config = await import("./config/index.js");
   const loaded = await config.loadConfig(cwd, configPath, ignorePatterns ? { ignorePatterns } : {});
-  for (const id of configuredRuleIds(loaded.config)) {
-    const ruleId = loaded.legacyRuleIds.get(id);
-    if (ruleId) process.stderr.write(`warning: rule ID ${id} is deprecated; use ${ruleId}.\n`);
-  }
   if (runIntrospection(rawOptions, loaded, format, cwd, config)) return;
 
   const lintOptions = buildLintOptions(rawOptions, cwd);
@@ -171,7 +166,7 @@ function printEffectiveConfig(loaded: Config.LoadedConfig, printConfig: string, 
   const output = {
     filePath: printConfig.replaceAll("\\", "/"),
     ignored: effective.ignored,
-    plugins: [...loaded.pluginNames.entries()].map(([namespace, packageName]) => ({ namespace, package: packageName })),
+    plugins: loaded.pluginNames.map((namespace) => ({ namespace })),
     rules: Object.fromEntries([...effective.rules.entries()].sort(([left], [right]) => compareText(left, right)).map(([id, setting]) => [id, [setting.severity, setting.options ?? {}]]))
   };
   process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
@@ -183,7 +178,6 @@ function printRuleList(
   effective: Config.EffectiveConfig
 ): void {
   const rules = [...loaded.fileRules.entries(), ...loaded.projectRules.entries()]
-    .filter(([id]) => !loaded.legacyRuleIds.has(id))
     .sort(([left], [right]) => compareText(left, right))
     .map(([id, rule]) => ({
       id,
