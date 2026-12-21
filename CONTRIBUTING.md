@@ -38,7 +38,7 @@ npm run differential -- ../gherkin-refine-main/dist dist
 
 ## Pull requests
 
-Use a [Conventional Commits](https://www.conventionalcommits.org/) title such as `fix: ...` or `feat: ...`. Describe what changes and how it was verified. Add a `CHANGELOG.md` entry for any change users can see.
+Use a [Conventional Commits](https://www.conventionalcommits.org/) title such as `fix: ...` or `feat: ...`. Describe what changes and how it was verified. Update the guides and examples that describe the affected behavior in the same pull request. Add a `CHANGELOG.md` entry for any change users can see.
 
 ## Security
 

@@ -47,6 +47,8 @@ flowchart TB
 | Formatters | `src/formatters/index.ts` |
 | Built-in rules | `src/rules/core/` for native rules, `src/rules/legacy/` for gherkin-lint rules |
 
+The CLI loads configuration and registers plugins once per invocation. The engine resolves settings once for each candidate file. A selected file carries those settings through validation, file and project rules, fix passes, and suppression reporting. Config inspection validates the same rule settings as linting. See [configuration inspection](configuration.md#inspect-settings-for-a-file).
+
 `LintDocument` keeps original text, line starts, normalized paths, and the Cucumber AST. Traversal helpers visit Scenarios both directly under Feature and under Rule.
 
 Files go through parsing, file rules and fix passes independently, up to `maxConcurrency` at once. A file with invalid Gherkin reports `parsing-error` and skips its rules. File rules receive one document and an immutable context. Project rules run once after every file finishes, with all parsed documents; see [project rules](plugins.md#project-rules) for how they read options and severity. Async rule execution is awaited. Rule failures are execution errors with rule, plugin, and file information.

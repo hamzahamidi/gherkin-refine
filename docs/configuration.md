@@ -29,6 +29,12 @@ export default defineConfig({
 
 TypeScript config files run through Node's native type stripping on the supported runtime. Use erasable syntax only. Node does not apply `tsconfig` transforms, path aliases, or type checking when loading a config file.
 
+## Inspect settings for a file
+
+Run `gherkin-refine --print-config features/login.feature` to see which rules, severities, and options apply to that path. The command prints JSON and includes whether the path matches an ignore pattern. A path marked as ignored can still be linted when you pass it explicitly.
+
+The command exits with code `2` if the configuration contains an unknown rule or invalid options. This includes options in overrides that match no files.
+
 ## Inline suppression
 
 Comments support `gherkin-refine-disable-next-line`, `gherkin-refine-disable-line`, `gherkin-refine-disable-file`, `gherkin-refine-disable`, and `gherkin-refine-enable`. The previous `gherkinlint-*` forms remain accepted. Use comma or whitespace separated rule IDs. A reason follows `--`.
