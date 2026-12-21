@@ -40,6 +40,10 @@ npm run differential -- ../gherkin-refine-main/dist dist
 
 Use a [Conventional Commits](https://www.conventionalcommits.org/) title such as `fix: ...` or `feat: ...`. Describe what changes and how it was verified. Update the guides and examples that describe the affected behavior in the same pull request. Add a `CHANGELOG.md` entry for any change users can see.
 
+## Prereleases
+
+Match the package version and Git tag, for example `2.0.0-rc.1` and `v2.0.0-rc.1`. The [release workflow](.github/workflows/release.yml) publishes the candidate under npm's `next` tag and marks the GitHub release as a prerelease. Verify `npm view gherkin-refine dist-tags` after publication. Install the candidate with `npm install --save-dev gherkin-refine@next`. Stable versions publish under `latest`.
+
 ## Security
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
