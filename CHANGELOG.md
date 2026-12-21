@@ -1,15 +1,18 @@
 # Changelog
 
-## 2.0.0-rc.1
+## 2.0.0-rc.1 (2026-12-21)
 
 Requires imported plugin objects with explicit namespaces. Sets project-rule options at the top level and rejects option overrides. Config inspection reports plugin namespaces. See the [2.0 upgrade guide](docs/upgrade-2.md) for migration examples and changes to errors and output.
 
+## 1.5.0 (2026-12-21)
 
 Supports explicit names for imported plugins in JS and TS configs.
 
 Starts `--help` and `--version` without loading the lint engine or migration implementation.
 
 Validates unknown rules and invalid rule options in `--print-config`. A lint run loads configuration once and reuses each file's settings through validation, rule execution, and fixes.
+
+Updates the development toolchain to resolve six dependency alerts and separates routine runtime updates from development updates.
 
 ## 1.4.10 (2026-12-13)
 
