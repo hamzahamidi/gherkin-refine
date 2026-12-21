@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Validates unknown rules and invalid rule options in `--print-config`. A lint run loads configuration once and reuses each file's settings through validation, rule execution, and fixes.
+
 ## 1.4.10 (2026-12-13)
 
 Updates file discovery to Glob 15 and @cucumber/messages to 35. File discovery results are unchanged. Includes development dependency and CI action updates. The minimum Node.js version remains 22.18.0.

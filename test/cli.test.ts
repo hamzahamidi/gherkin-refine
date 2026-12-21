@@ -40,6 +40,59 @@ describe("CLI", () => {
     expect(JSON.parse(listed.stdout).rules.some((rule: { id: string }) => rule.id === "no-duplicate-tags")).toBe(true);
   });
 
+  it.each([["a.feature"], ["--stdin"]])("registers plugins once when linting with %s", async (inputArg) => {
+    const directory = await mkdtemp(join(tmpdir(), "gherkinlint-cli-"));
+    directories.push(directory);
+    const feature = "Feature: Example\n  Scenario: Test\n    Given a step\n";
+    await writeFile(join(directory, "a.feature"), feature);
+    await writeFile(join(directory, "package.json"), JSON.stringify({ name: "fixture" }));
+    await writeFile(join(directory, "gherkin-refine.config.json"), JSON.stringify({ plugins: ["./plugin.mjs"] }));
+    await writeFile(join(directory, "plugin.mjs"), 'export default { get rules() { console.error("registered"); return {}; } };');
+    const run = spawnSync(process.execPath, [cliPath, inputArg, "--format", "json"], {
+      cwd: directory,
+      input: feature,
+      encoding: "utf8"
+    });
+    expect(run.status).toBe(0);
+    expect(run.stderr.trim()).toBe("registered");
+    expect(JSON.parse(run.stdout).summary.files).toBe(1);
+  });
+
+  it.each([
+    [{ "unknown-rule": "error" }, "Unknown rule"],
+    [{ "scenario-size": ["error", { maxSteps: 0 }] }, "Invalid options"]
+  ])("rejects invalid rule settings in an unmatched override in lint and config inspection", async (rules, message) => {
+    const directory = await mkdtemp(join(tmpdir(), "gherkinlint-cli-"));
+    directories.push(directory);
+    await writeFile(join(directory, "a.feature"), "Feature: Example\n");
+    await writeFile(join(directory, "gherkin-refine.config.json"), JSON.stringify({ overrides: [{ files: "absent/**", rules }] }));
+    for (const args of [["a.feature"], ["--print-config", "a.feature"]]) {
+      const run = spawnSync(process.execPath, [cliPath, ...args], { cwd: directory, encoding: "utf8" });
+      expect(run.status).toBe(2);
+      expect(run.stdout).toBe("");
+      expect(run.stderr).toContain(message);
+    }
+  });
+
+  it("prints the same override that linting applies to an explicitly named ignored file", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "gherkinlint-cli-"));
+    directories.push(directory);
+    await writeFile(join(directory, "a.feature"), "Feature: Example\n  Scenario: Test\n    Given one\n    When two\n");
+    await writeFile(join(directory, "gherkin-refine.config.json"), JSON.stringify({
+      rules: { "scenario-size": ["error", { maxSteps: 10 }] },
+      overrides: [{ files: "a.feature", ignores: ["a.feature"], rules: { "scenario-size": ["warn", { maxSteps: 1 }] } }]
+    }));
+    const printed = spawnSync(process.execPath, [cliPath, "--print-config", "a.feature"], { cwd: directory, encoding: "utf8" });
+    expect(printed.status).toBe(0);
+    const config = JSON.parse(printed.stdout);
+    expect(config.ignored).toBe(true);
+    expect(config.rules["scenario-size"]).toEqual(["warn", { maxSteps: 1 }]);
+
+    const linted = spawnSync(process.execPath, [cliPath, "a.feature", "--format", "json"], { cwd: directory, encoding: "utf8" });
+    expect(linted.status).toBe(0);
+    expect(JSON.parse(linted.stdout).results[0].diagnostics).toMatchObject([{ ruleId: "scenario-size", severity: "warn" }]);
+  });
+
   it("accepts gherkin-lint flags and warns about legacy rules it cannot check", async () => {
     const directory = await mkdtemp(join(tmpdir(), "gherkinlint-legacy-"));
     directories.push(directory);

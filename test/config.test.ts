@@ -77,7 +77,7 @@ describe("configuration validation", () => {
   it("validates unmatched overrides and rejects unknown presets", async () => {
     const cwd = await tempDirectory();
     const loaded = await loadConfigObject(cwd, { extends: [], overrides: [{ files: "absent/**", rules: { "name-length": ["error", { max: 0 }] } }] });
-    expect(() => validateConfiguration(loaded, [], cwd)).toThrow("configuration override");
+    expect(() => validateConfiguration(loaded)).toThrow("configuration override");
     await expect(loadConfigObject(cwd, { extends: ["missing/preset"] })).rejects.toThrow("Unknown configuration preset");
   });
 

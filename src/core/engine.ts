@@ -3,6 +3,7 @@ import { readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promise
 import { dirname, relative, resolve, sep } from "node:path";
 import type { Diagnostic, FileResult, LintOptions, LintResult } from "../types.js";
 import { effectiveConfig, loadConfig, loadConfigObject, validateConfiguration, type LoadedConfig } from "../config/index.js";
+import { validateFileConfiguration } from "../config/check.js";
 import { applySuppressions } from "./suppressions.js";
 import { VERSION } from "../version.js";
 import { discoverFiles } from "./files.js";
@@ -14,43 +15,49 @@ import { processOne, type ProcessedFile, type SourceFile } from "./process-file.
 export { LintExecutionError } from "./errors.js";
 
 export async function lintText(source: string, options: LintOptions = {}): Promise<LintResult> {
+  return lintTextWithConfig(source, options);
+}
+
+export async function lintTextWithConfig(source: string, options: LintOptions, config?: LoadedConfig): Promise<LintResult> {
   const cwd = resolve(options.cwd ?? process.cwd());
   validateExecutionOptions(options);
   const requestedPath = options.filePath ?? "stdin.feature";
   const absolutePath = requestedPath.startsWith("<") ? resolve(cwd, "__stdin__.feature") : resolve(cwd, requestedPath);
   const displayPath = requestedPath.startsWith("<") ? requestedPath : displayFilePath(absolutePath, cwd, options.absolutePaths ?? false);
-  const loaded = await loadRequestedConfig(cwd, options);
-  validateConfiguration(loaded, [displayPath], cwd);
+  const loaded = config ?? await loadRequestedConfig(cwd, options);
+  const settings = effectiveConfig(loaded, displayPath, cwd);
+  validateConfiguration(loaded, { path: displayPath, settings });
   throwIfAborted(options.signal);
-  const file: SourceFile = { absolutePath, displayPath, source };
-  const processed = await processFiles([file], loaded, cwd, options, true);
+  const file: SourceFile = { absolutePath, displayPath, source, settings };
+  const processed = await processFiles([file], loaded, options);
   return buildResult(processed, options);
 }
 
 export async function lintFiles(paths: readonly string[], options: LintOptions & { readonly concurrency?: number } = {}): Promise<LintResult> {
+  return lintFilesWithConfig(paths, options);
+}
+
+export async function lintFilesWithConfig(paths: readonly string[], options: LintOptions, config?: LoadedConfig): Promise<LintResult> {
   const cwd = resolve(options.cwd ?? process.cwd());
   validateExecutionOptions(options);
   throwIfAborted(options.signal);
-  const loaded = await loadRequestedConfig(cwd, options);
-  validateConfiguration(loaded, [], cwd);
+  const loaded = config ?? await loadRequestedConfig(cwd, options);
+  validateConfiguration(loaded);
   const found = await discoverFiles(paths.length > 0 ? paths : ["."], cwd);
   throwIfAborted(options.signal);
-  const selectedPaths = found.paths.filter((absolutePath) => {
+  const selectedFiles = found.paths.flatMap((absolutePath) => {
     const displayPath = displayFilePath(absolutePath, cwd, options.absolutePaths ?? false);
-    return found.explicitFiles.has(absolutePath) || !effectiveConfig(loaded, displayPath, cwd).ignored;
+    const settings = effectiveConfig(loaded, displayPath, cwd);
+    if (settings.ignored && !found.explicitFiles.has(absolutePath)) return [];
+    validateFileConfiguration(loaded, displayPath, settings);
+    return [{ absolutePath, displayPath, settings }];
   });
-  const displayPaths = selectedPaths.map((absolutePath) => displayFilePath(absolutePath, cwd, options.absolutePaths ?? false));
-  validateConfiguration(loaded, displayPaths, cwd);
-  const files = await mapBounded(selectedPaths, resolveConcurrency(options, loaded.config.maxConcurrency), async (absolutePath): Promise<SourceFile> => {
+  const files = await mapBounded(selectedFiles, resolveConcurrency(options, loaded.config.maxConcurrency), async (file): Promise<SourceFile> => {
     throwIfAborted(options.signal);
-    return {
-      absolutePath,
-      displayPath: displayFilePath(absolutePath, cwd, options.absolutePaths ?? false),
-      source: await readFile(absolutePath, "utf8")
-    };
+    return { ...file, source: await readFile(file.absolutePath, "utf8") };
   });
   files.sort((left, right) => compareText(left.displayPath, right.displayPath));
-  const processed = await processFiles(files, loaded, cwd, options, true);
+  const processed = await processFiles(files, loaded, options);
 
   if (options.fix) {
     for (const result of processed) {
@@ -72,15 +79,15 @@ async function loadRequestedConfig(cwd: string, options: LintOptions): Promise<L
 async function processFiles(
   files: readonly SourceFile[],
   loaded: LoadedConfig,
-  cwd: string,
-  options: LintOptions,
-  allowFixes: boolean
+  options: LintOptions
 ): Promise<ProcessedFile[]> {
   const concurrency = resolveConcurrency(options, loaded.config.maxConcurrency);
-  const results = await mapBounded(files, concurrency, (file) => processOne(file, loaded, cwd, options, allowFixes));
+  const results = await mapBounded(files, concurrency, (file) => processOne(file, loaded, options));
 
-  const documents = results.flatMap((item) => item.document ? [item.document] : []);
-  const projectDiagnostics = await runProjectRules(documents, loaded, cwd, options.signal);
+  const parsed = results.flatMap(({ document, file }) => document ? [{ document, file }] : []);
+  const documents = parsed.map(({ document }) => document);
+  const settingsByPath = new Map(parsed.map(({ file }) => [file.displayPath, file.settings]));
+  const projectDiagnostics = await runProjectRules(documents, loaded, settingsByPath, options.signal);
   const byPath = new Map<string, Diagnostic[]>();
   for (const diagnostic of projectDiagnostics) {
     const list = byPath.get(diagnostic.filePath) ?? [];
@@ -90,8 +97,7 @@ async function processFiles(
   return results.map((item) => {
     if (!item.document) return item;
     const diagnostics = [...item.diagnostics, ...(byPath.get(item.file.displayPath) ?? [])];
-    const effective = effectiveConfig(loaded, item.file.displayPath, cwd);
-    const unusedSetting = effective.rules.get("unused-disable-directive");
+    const unusedSetting = item.file.settings.rules.get("unused-disable-directive");
     const configuredUnused = loaded.config.reportUnusedDisableDirectives;
     const ruleEnablesUnused = unusedSetting !== undefined && unusedSetting.severity !== "off";
     const requestedUnused = options.reportUnusedDisableDirectives ?? configuredUnused ?? ruleEnablesUnused;
