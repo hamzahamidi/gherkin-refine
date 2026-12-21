@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Starts `--help` and `--version` without loading the lint engine or migration implementation.
+
 Validates unknown rules and invalid rule options in `--print-config`. A lint run loads configuration once and reuses each file's settings through validation, rule execution, and fixes.
 
 ## 1.4.10 (2026-12-13)
