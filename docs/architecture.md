@@ -1,6 +1,8 @@
 # Architecture
 
-Solid arrows are every run. Dashed arrows only happen with `--fix`, `--fix-dry-run` or invalid Gherkin.
+The CLI parses flags before it loads configuration or the lint engine. Help and version output use the command definitions. The `migrate` action loads the legacy converter when it runs.
+
+Solid arrows are every lint run. Dashed arrows only happen with `--fix`, `--fix-dry-run` or invalid Gherkin.
 
 ```mermaid
 flowchart TB

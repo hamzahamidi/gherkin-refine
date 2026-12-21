@@ -2,12 +2,10 @@
 import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { effectiveConfig, loadConfig, validateConfiguration, type LoadedConfig } from "./config/index.js";
+import type * as Config from "./config/index.js";
 import { configuredRuleIds } from "./config/settings.js";
-import { migrateLegacyFile } from "./compat/migrate.js";
-import { lintFilesWithConfig, lintTextWithConfig } from "./core/engine.js";
 import { compareText } from "./core/ordering.js";
-import { formatResult, type FormatterName } from "./formatters/index.js";
+import type { FormatterName } from "./formatters/index.js";
 import type { LintOptions, LintResult, RuleMeta, Severity } from "./types.js";
 import { VERSION } from "./version.js";
 
@@ -57,6 +55,7 @@ export async function runCli(argv: readonly string[] = process.argv): Promise<vo
     .option("--strict", "Fail without writing when a legacy rule cannot be fully migrated")
     .action(async (configFile: string) => {
       const options = migrateCommand.opts<{ dryRun?: boolean; output?: string; force?: boolean; strict?: boolean }>();
+      const { migrateLegacyFile } = await import("./compat/migrate.js");
       const result = await migrateLegacyFile(resolve(configFile), {
         ...(options.dryRun !== undefined ? { dryRun: options.dryRun } : {}),
         ...(options.output ? { outputPath: options.output } : {}),
@@ -90,18 +89,20 @@ async function executeLint(paths: readonly string[], rawOptions: Record<string, 
   const configPath = typeof rawOptions.config === "string" ? rawOptions.config : undefined;
   await rejectLegacyRuleDirectories(cwd, rawOptions.rulesdir as readonly string[]);
   const ignorePatterns = Array.isArray(rawOptions.ignore) ? rawOptions.ignore as readonly string[] : undefined;
-  const loaded = await loadConfig(cwd, configPath, ignorePatterns ? { ignorePatterns } : {});
+  const config = await import("./config/index.js");
+  const loaded = await config.loadConfig(cwd, configPath, ignorePatterns ? { ignorePatterns } : {});
   for (const id of configuredRuleIds(loaded.config)) {
     const ruleId = loaded.legacyRuleIds.get(id);
     if (ruleId) process.stderr.write(`warning: rule ID ${id} is deprecated; use ${ruleId}.\n`);
   }
-  if (runIntrospection(rawOptions, loaded, format, cwd)) return;
+  if (runIntrospection(rawOptions, loaded, format, cwd, config)) return;
 
   const lintOptions = buildLintOptions(rawOptions, cwd);
   if (loaded.legacyUnsupported) {
     process.stderr.write(`warning: .gherkin-lintrc rules not fully checked: ${loaded.legacyUnsupported.join(", ")}. Run "gherkin-refine migrate --dry-run" for details.\n`);
   }
   const result = await runLint(paths, rawOptions, lintOptions, loaded);
+  const { formatResult } = await import("./formatters/index.js");
   process.stdout.write(formatResult(result, format, { cwd, quiet: rawOptions.quiet === true, ruleMetadata: ruleMetadataOf(loaded) }));
   process.exitCode = exitCodeFor(result, rawOptions.maxWarnings);
 }
@@ -117,13 +118,21 @@ function exitCodeFor(result: LintResult, maxWarnings: unknown): number {
   return result.summary.errors > 0 || result.summary.warnings > Number(maxWarnings ?? Number.POSITIVE_INFINITY) ? 1 : 0;
 }
 
-function runIntrospection(rawOptions: Record<string, unknown>, loaded: LoadedConfig, format: FormatterName, cwd: string): boolean {
+function runIntrospection(
+  rawOptions: Record<string, unknown>,
+  loaded: Config.LoadedConfig,
+  format: FormatterName,
+  cwd: string,
+  { effectiveConfig, validateConfiguration }: typeof Config
+): boolean {
   if (rawOptions.listRules) {
-    printRuleList(loaded, format, cwd);
+    printRuleList(loaded, format, effectiveConfig(loaded, "__rules__.feature", cwd));
   } else if (typeof rawOptions.explain === "string") {
-    printRuleExplanation(loaded, rawOptions.explain, format, cwd);
+    printRuleExplanation(loaded, rawOptions.explain, format, effectiveConfig(loaded, "__explain__.feature", cwd));
   } else if (typeof rawOptions.printConfig === "string") {
-    printEffectiveConfig(loaded, rawOptions.printConfig, cwd);
+    const settings = effectiveConfig(loaded, resolve(cwd, rawOptions.printConfig), cwd);
+    validateConfiguration(loaded, { path: rawOptions.printConfig, settings });
+    printEffectiveConfig(loaded, rawOptions.printConfig, settings);
   } else {
     return false;
   }
@@ -143,23 +152,22 @@ function buildLintOptions(rawOptions: Record<string, unknown>, cwd: string): Lin
   };
 }
 
-async function runLint(paths: readonly string[], rawOptions: Record<string, unknown>, lintOptions: LintOptions, loaded: LoadedConfig): Promise<LintResult> {
+async function runLint(paths: readonly string[], rawOptions: Record<string, unknown>, lintOptions: LintOptions, loaded: Config.LoadedConfig): Promise<LintResult> {
+  const { lintFilesWithConfig, lintTextWithConfig } = await import("./core/engine.js");
   if (rawOptions.stdin !== true) return lintFilesWithConfig(paths, lintOptions, loaded);
   if (paths.length > 0) throw new Error("Paths cannot be combined with --stdin.");
   const source = await readStdin();
   return lintTextWithConfig(source, { ...lintOptions, filePath: typeof rawOptions.stdinFilename === "string" ? rawOptions.stdinFilename : "<stdin>" }, loaded);
 }
 
-function ruleMetadataOf(loaded: LoadedConfig): Readonly<Record<string, RuleMeta>> {
+function ruleMetadataOf(loaded: Config.LoadedConfig): Readonly<Record<string, RuleMeta>> {
   return Object.fromEntries([
     ...[...loaded.fileRules.entries()].map(([id, rule]) => [id, rule.meta] as const),
     ...[...loaded.projectRules.entries()].map(([id, rule]) => [id, rule.meta] as const)
   ]);
 }
 
-function printEffectiveConfig(loaded: LoadedConfig, printConfig: string, cwd: string): void {
-  const effective = effectiveConfig(loaded, resolve(cwd, printConfig), cwd);
-  validateConfiguration(loaded, { path: printConfig, settings: effective });
+function printEffectiveConfig(loaded: Config.LoadedConfig, printConfig: string, effective: Config.EffectiveConfig): void {
   const output = {
     filePath: printConfig.replaceAll("\\", "/"),
     ignored: effective.ignored,
@@ -170,11 +178,10 @@ function printEffectiveConfig(loaded: LoadedConfig, printConfig: string, cwd: st
 }
 
 function printRuleList(
-  loaded: LoadedConfig,
+  loaded: Config.LoadedConfig,
   format: FormatterName,
-  cwd: string
+  effective: Config.EffectiveConfig
 ): void {
-  const effective = effectiveConfig(loaded, "__rules__.feature", cwd);
   const rules = [...loaded.fileRules.entries(), ...loaded.projectRules.entries()]
     .filter(([id]) => !loaded.legacyRuleIds.has(id))
     .sort(([left], [right]) => compareText(left, right))
@@ -193,14 +200,13 @@ function printRuleList(
 }
 
 function printRuleExplanation(
-  loaded: LoadedConfig,
+  loaded: Config.LoadedConfig,
   ruleId: string,
   format: FormatterName,
-  cwd: string
+  effective: Config.EffectiveConfig
 ): void {
   const rule = loaded.fileRules.get(ruleId) ?? loaded.projectRules.get(ruleId);
   if (!rule) throw new Error(`Unknown rule ${JSON.stringify(ruleId)}.`);
-  const effective = effectiveConfig(loaded, "__explain__.feature", cwd);
   const setting = effective.rules.get(ruleId);
   const output = {
     id: ruleId,
