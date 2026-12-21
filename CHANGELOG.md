@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-21)
 
 Supports explicit names for imported plugins in JS and TS configs.
 
 Starts `--help` and `--version` without loading the lint engine or migration implementation.
 
 Validates unknown rules and invalid rule options in `--print-config`. A lint run loads configuration once and reuses each file's settings through validation, rule execution, and fixes.
+
+Updates the development toolchain to resolve six dependency alerts and separates routine runtime updates from development updates.
 
 ## 1.4.10 (2026-12-13)
 
