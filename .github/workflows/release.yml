@@ -133,11 +133,18 @@ jobs:
           print("Published package files match the release artifact.")
           PY
           else
-            npm publish "$RUNNER_TEMP/$PACKAGE_FILENAME" --access public
+            npm_tag=latest
+            if [[ "$PACKAGE_VERSION" == *-* ]]; then npm_tag=next; fi
+            npm publish "$RUNNER_TEMP/$PACKAGE_FILENAME" --access public --tag "$npm_tag"
           fi
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
           PACKAGE_FILENAME: ${{ steps.package.outputs.filename }}
-        run: gh release create "$RELEASE_TAG" --repo "$GH_REPOSITORY" --title "$RELEASE_TAG" --generate-notes --verify-tag "$RUNNER_TEMP/$PACKAGE_FILENAME" "$RUNNER_TEMP/$PACKAGE_FILENAME.sigstore.json" "$RUNNER_TEMP/$PACKAGE_FILENAME.intoto.jsonl"
+        run: |
+          release_flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            release_flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GH_REPOSITORY" --title "$RELEASE_TAG" --generate-notes --verify-tag "${release_flags[@]}" "$RUNNER_TEMP/$PACKAGE_FILENAME" "$RUNNER_TEMP/$PACKAGE_FILENAME.sigstore.json" "$RUNNER_TEMP/$PACKAGE_FILENAME.intoto.jsonl"
