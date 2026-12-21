@@ -1,3 +1,5 @@
+import { pathToFileURL } from "node:url";
+import type { PluginModule } from "../src/index.js";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +13,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-async function createPlugin(cwd: string): Promise<void> {
+async function createPlugin(cwd: string): Promise<PluginModule> {
   const pluginDirectory = join(cwd, "node_modules", "gherkinlint-plugin-fix-check");
   await mkdir(pluginDirectory, { recursive: true });
   await writeFile(join(pluginDirectory, "package.json"), JSON.stringify({
@@ -41,13 +43,15 @@ async function createPlugin(cwd: string): Promise<void> {
       run({ document, report }) { if (document.source.includes("Feature: Good")) report({ message: "Rename earlier feature", start: { line: 1, column: 10 }, fix: { range: [9, 13], text: "Done" } }); }
     }
   } };`);
+  const { default: plugin } = await import(pathToFileURL(join(pluginDirectory, "index.mjs")).href);
+  return plugin;
 }
 
 describe("autofix safety", () => {
   it("rejects a plugin fix that makes a feature file invalid without writing it", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "gherkin-refine-fix-"));
     directories.push(cwd);
-    await createPlugin(cwd);
+    const plugin = await createPlugin(cwd);
     const filePath = join(cwd, "one.feature");
     const source = "Feature: Valid\n  Scenario: Existing\n    Given a value\n";
     await writeFile(filePath, source);
@@ -55,7 +59,7 @@ describe("autofix safety", () => {
     await expect(lintFiles([filePath], {
       cwd,
       fix: true,
-      config: { extends: [], plugins: ["gherkinlint-plugin-fix-check"], rules: { "fix-check/invalid-gherkin-fix": "error" } }
+      config: { extends: [], plugins: { "fix-check": plugin }, rules: { "fix-check/invalid-gherkin-fix": "error" } }
     })).rejects.toThrow("Autofix produced invalid Gherkin");
 
     expect(await readFile(filePath, "utf8")).toBe(source);
@@ -64,7 +68,7 @@ describe("autofix safety", () => {
   it("rejects a later invalid fix before writing any files", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "gherkin-refine-fix-"));
     directories.push(cwd);
-    await createPlugin(cwd);
+    const plugin = await createPlugin(cwd);
     const firstPath = join(cwd, "a.feature");
     const secondPath = join(cwd, "b.feature");
     const firstSource = "Feature: Good\n  Scenario: First\n";
@@ -78,7 +82,7 @@ describe("autofix safety", () => {
       fix: true,
       config: {
         extends: [],
-        plugins: ["gherkinlint-plugin-fix-check"],
+        plugins: { "fix-check": plugin },
         rules: {
           "fix-check/valid-a-fix": "error",
           "fix-check/valid-first-pass": "error",
@@ -94,7 +98,7 @@ describe("autofix safety", () => {
   it("rejects plugin fix ranges outside the source and preserves the file", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "gherkin-refine-fix-"));
     directories.push(cwd);
-    await createPlugin(cwd);
+    const plugin = await createPlugin(cwd);
     const filePath = join(cwd, "one.feature");
     const source = "Feature: Valid\n";
     await writeFile(filePath, source);
@@ -102,7 +106,7 @@ describe("autofix safety", () => {
     await expect(lintFiles([filePath], {
       cwd,
       fix: true,
-      config: { extends: [], plugins: ["gherkinlint-plugin-fix-check"], rules: { "fix-check/out-of-range-fix": "error" } }
+      config: { extends: [], plugins: { "fix-check": plugin }, rules: { "fix-check/out-of-range-fix": "error" } }
     })).rejects.toBeInstanceOf(LintExecutionError);
     expect(await readFile(filePath, "utf8")).toBe(source);
   });

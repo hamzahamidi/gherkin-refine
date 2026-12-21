@@ -25,11 +25,11 @@ export default defineConfig({
 });
 ```
 
-`no-duplicate-feature-names` and `no-duplicate-scenario-names` are project rules: they check all files together. An override can change their severity for some files, but their options, such as `scope`, come from the first file, in path order, where the rule is enabled. See [project rules](plugins.md#project-rules).
+The duplicate Feature and Scenario name checks run after file rules. Set their options once at the top level, and use overrides to change severity by file. See [project rules](plugins.md#project-rules).
 
 TypeScript config files run through Node's native type stripping on the supported runtime. Use erasable syntax only. Node does not apply `tsconfig` transforms, path aliases, or type checking when loading a config file.
 
-JS and TS configs can register imported plugins under names they choose. See [explicit plugin names](plugins.md#import-a-plugin-under-an-explicit-name).
+Import plugins from JS or TS configs and register them under names you choose. See [plugin rule IDs](plugins.md#rule-ids-and-package-entries).
 
 ## Inspect settings for a file
 

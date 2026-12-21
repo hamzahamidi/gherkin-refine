@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -295,20 +296,21 @@ Feature: F
       "fix-two": { meta: { description: "Second fix", category: "formatting", recommended: false, fixable: true }, run({ report }) { report({ message: "Fix two", start: { line: 1, column: 1 }, fix: { range: [2, 4], text: "Two" } }); } },
       "fix-safe": { meta: { description: "Safe fix", category: "formatting", recommended: false, fixable: true }, run({ report }) { report({ message: "Safe fix", start: { line: 1, column: 7 }, fix: { range: [6, 7], text: "S" } }); } }
     } };`);
-    const config = { extends: [] as const, plugins: ["gherkin-refine-plugin-demo"], rules: { "demo/async-check": "warn" as const } };
+    const { default: demo } = await import(pathToFileURL(join(pluginDirectory, "index.mjs")).href);
+    const config = { extends: [] as const, plugins: { demo }, rules: { "demo/async-check": "warn" as const } };
     const result = await lintText("Feature: Plugin\n", { cwd, config });
     expect(result.results[0]?.diagnostics[0]?.message).toBe("Async result");
     expect(result.results[0]?.diagnostics[0]?.severity).toBe("warn");
     await expect(lintText("Feature: Plugin\n", {
       cwd,
-      config: { extends: [], plugins: ["gherkinlint-plugin-demo"], rules: { "demo/reject-check": "error" } }
+      config: { extends: [], plugins: { demo }, rules: { "demo/reject-check": "error" } }
     })).rejects.toBeInstanceOf(LintExecutionError);
     const fixes = await lintText("Feature: Plugin\n", {
       cwd,
       fixDryRun: true,
       config: {
         extends: [],
-        plugins: ["gherkinlint-plugin-demo"],
+        plugins: { demo },
         rules: { "demo/fix-one": "error", "demo/fix-two": "error", "demo/fix-safe": "error" }
       }
     });

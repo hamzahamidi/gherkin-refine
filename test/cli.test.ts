@@ -46,7 +46,7 @@ describe("CLI", () => {
     const feature = "Feature: Example\n  Scenario: Test\n    Given a step\n";
     await writeFile(join(directory, "a.feature"), feature);
     await writeFile(join(directory, "package.json"), JSON.stringify({ name: "fixture" }));
-    await writeFile(join(directory, "gherkin-refine.config.json"), JSON.stringify({ plugins: ["./plugin.mjs"] }));
+    await writeFile(join(directory, "gherkin-refine.config.mjs"), 'import plugin from "./plugin.mjs"; export default { plugins: { fixture: plugin } };');
     await writeFile(join(directory, "plugin.mjs"), 'export default { get rules() { console.error("registered"); return {}; } };');
     const run = spawnSync(process.execPath, [cliPath, inputArg, "--format", "json"], {
       cwd: directory,

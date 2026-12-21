@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { lintFiles, lintText } from "../src/index.js";
 import { LintExecutionError } from "../src/core/engine.js";
@@ -19,7 +20,8 @@ async function fixture(module: string): Promise<{ cwd: string; config: LintConfi
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, "package.json"), JSON.stringify({ name: "gherkin-refine-plugin-boundary", type: "module", main: "index.mjs" }));
   await writeFile(join(directory, "index.mjs"), module);
-  return { cwd, config: { extends: [], plugins: ["gherkin-refine-plugin-boundary"] } };
+  const imported = await import(pathToFileURL(join(directory, "index.mjs")).href);
+  return { cwd, config: { extends: [], plugins: { boundary: imported.default ?? imported } } };
 }
 
 const meta = '{ description: "Boundary fixture", category: "correctness", recommended: false }';
@@ -64,7 +66,7 @@ describe("project plugin execution", () => {
     ]);
   });
 
-  it("runs once with every document and the options of the first file where it is enabled", async () => {
+  it("runs once with every document and top-level options despite severity overrides", async () => {
     const { cwd, config } = await fixture(`export const projectRules = { check: {
       meta: { ...${meta}, defaultOptions: { label: "default" } },
       validateOptions(options) { return typeof options.label === "string"; },
@@ -79,13 +81,30 @@ describe("project plugin execution", () => {
       ...config, rules: { "boundary/check": ["error", { label: "base" }] },
       overrides: [
         { files: "a.feature", rules: { "boundary/check": "off" } },
-        { files: "b.feature", rules: { "boundary/check": ["error", { label: "b" }] } },
-        { files: "c.feature", rules: { "boundary/check": ["warn", { label: "c" }] } }
+        { files: "b.feature", rules: { "boundary/check": "error" } },
+        { files: "c.feature", rules: { "boundary/check": "warn" } }
       ]
     } });
     expect(result.results.map(file => file.diagnostics.map(d => [d.message, d.severity]))).toEqual([
-      [], [["b of 3", "error"]], [["b of 3", "warn"]]
+      [], [["base of 3", "error"]], [["base of 3", "warn"]]
     ]);
+  });
+
+  it("rejects project options in an unmatched override", async () => {
+    await expect(lintText("Feature: F\n", { config: {
+      overrides: [{ files: "absent/**", rules: { "no-duplicate-scenario-names": ["warn", { scope: "anywhere" }] } }]
+    } })).rejects.toThrow('Set options for project rule "no-duplicate-scenario-names" in the top-level configuration.');
+  });
+
+  it("keeps global duplicate scope when the first file changes severity", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "gherkin-project-options-"));
+    directories.push(cwd);
+    for (const name of ["a", "b"]) await writeFile(join(cwd, `${name}.feature`), `Feature: ${name}\n  Scenario: Same\n`);
+    const result = await lintFiles(["."], { cwd, config: {
+      rules: { "no-duplicate-scenario-names": ["error", { scope: "anywhere" }] },
+      overrides: [{ files: "a.feature", rules: { "no-duplicate-scenario-names": "warn" } }]
+    } });
+    expect(result.results[1]?.diagnostics).toMatchObject([{ ruleId: "no-duplicate-scenario-names", severity: "error" }]);
   });
 
   it("drops fixes reported by project rules, which the engine never applies", async () => {
@@ -106,14 +125,14 @@ describe("project plugin execution", () => {
     const { cwd, config } = await fixture(`export default { projectRules: { check: { meta: ${meta}, run() { throw ${thrown}; } } } };`);
     const promise = lintText("Feature: F\n", { cwd, config: { ...config, rules: { "boundary/check": "error" } } });
     await expect(promise).rejects.toBeInstanceOf(LintExecutionError);
-    await expect(promise).rejects.toThrow(`Project rule boundary/check from gherkin-refine-plugin-boundary failed: ${thrown.startsWith("new") ? "Error: " : ""}project failed`);
+    await expect(promise).rejects.toThrow(`Project rule boundary/check from boundary failed: ${thrown.startsWith("new") ? "Error: " : ""}project failed`);
     await expect(promise).rejects.toHaveProperty("cause", thrown.startsWith("new") ? expect.any(Error) : "project failed");
   });
 
   it("preserves non-Error file rule failures and the originating plugin", async () => {
     const { cwd, config } = await fixture(`export default { rules: { check: { meta: ${meta}, run() { throw "file failed"; } } } };`);
     const promise = lintText("Feature: F\n", { cwd, config: { ...config, rules: { "boundary/check": "error" } } });
-    await expect(promise).rejects.toThrow("Rule boundary/check from gherkin-refine-plugin-boundary failed for stdin.feature: file failed");
+    await expect(promise).rejects.toThrow("Rule boundary/check from boundary failed for stdin.feature: file failed");
     await expect(promise).rejects.toHaveProperty("cause", "file failed");
   });
 });
