@@ -1,15 +1,26 @@
 # Changelog
 
-## 2.0.0-rc.1
+## 2.0.0 (2026-12-21)
 
-Requires imported plugin objects with explicit namespaces. Sets project-rule options at the top level and rejects option overrides. Config inspection reports plugin namespaces. See the [2.0 upgrade guide](docs/upgrade-2.md) for migration examples and changes to errors and output.
+Registers plugins as imported objects with explicit namespaces. Convert string lists in JS and TS configs or move a JSON config that lists plugins to JS or TS. Config inspection reports plugin namespaces.
 
+Sets project-rule options once at the top level. Overrides can set project-rule severity per file. An override containing project-rule options is a configuration error.
+
+See the [2.0 upgrade guide](docs/upgrade-2.md) for ESM, CommonJS, JSON, project-rule, and CLI migration examples.
+
+## 2.0.0-rc.1 (2026-12-21)
+
+Publishes the first 2.0 candidate under npm's `next` tag for migration testing.
+
+## 1.5.0 (2026-12-21)
 
 Supports explicit names for imported plugins in JS and TS configs.
 
 Starts `--help` and `--version` without loading the lint engine or migration implementation.
 
 Validates unknown rules and invalid rule options in `--print-config`. A lint run loads configuration once and reuses each file's settings through validation, rule execution, and fixes.
+
+Updates the development toolchain to resolve six dependency alerts and separates routine runtime updates from development updates.
 
 ## 1.4.10 (2026-12-13)
 

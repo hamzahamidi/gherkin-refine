@@ -64,6 +64,13 @@ If two directories need different project-rule options, evaluate them in separat
 
 ## Check the upgrade in CI
 
-Run both versions against the same feature set and compare diagnostics and exit codes. Include the aliases, config inspection, a plugin preset, and an autofix dry run if your pipeline uses them. Pin your current 1.x version in CI while you evaluate the upgrade.
+Install the stable 2.0 release in your test branch.
+
+```sh
+npm install --save-dev gherkin-refine@2.0.0
+npx gherkin-refine --version
+```
+
+Run both versions against the same feature set and compare diagnostics and exit codes. Include the aliases, config inspection, a plugin preset, and an autofix dry run if your pipeline uses them. Pin `gherkin-refine@1.5.0` in CI while you evaluate the upgrade. That release accepts both plugin strings and imported objects, so you can migrate plugin registration before trying 2.0.
 
 See the [plugin guide](plugins.md) and [support policy](https://github.com/hamzahamidi/gherkin-refine/blob/main/SUPPORT.md) for the public contracts.
