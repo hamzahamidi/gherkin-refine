@@ -98,7 +98,7 @@ export interface LintConfig {
   readonly rules?: Readonly<Record<string, RuleSetting>>;
   readonly overrides?: readonly ConfigOverride[];
   readonly ignores?: readonly string[];
-  readonly plugins?: readonly string[] | Readonly<Record<string, PluginModule>>;
+  readonly plugins?: Readonly<Record<string, PluginModule>>;
   readonly reportUnusedDisableDirectives?: boolean;
   readonly maxConcurrency?: number;
   readonly maxFixPasses?: number;

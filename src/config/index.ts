@@ -1,19 +1,17 @@
 import { access, readFile } from "node:fs/promises";
-import { basename, dirname, extname, resolve } from "node:path";
+import { basename, extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { LintConfig, ProjectRuleModule, RuleModule, Severity } from "../types.js";
+import type { LintConfig, ProjectRuleModule, RuleModule, Severity, PluginModule } from "../types.js";
 import { fileRules, projectRules, recommendedRules } from "../rules/core.js";
 import { migrateLegacyConfig, parseLegacyConfig } from "../compat/migrate.js";
 import { ConfigError, isRecord, messageOf } from "./errors.js";
-import { loadPlugins } from "./plugins.js";
 import { validateConfigShape } from "./settings.js";
 
 export interface LoadedConfig {
   readonly config: LintConfig;
   readonly fileRules: ReadonlyMap<string, RuleModule<unknown>>;
   readonly projectRules: ReadonlyMap<string, ProjectRuleModule<unknown>>;
-  readonly pluginNames: ReadonlyMap<string, string>;
-  readonly legacyRuleIds: ReadonlyMap<string, string>;
+  readonly pluginNames: readonly string[];
   readonly legacyUnsupported?: readonly string[];
 }
 
@@ -66,28 +64,23 @@ export async function loadConfig(cwd: string, explicitPath?: string, options: Lo
       throw new ConfigError(`Could not load configuration ${configPath}: ${messageOf(error)}`, { cause: error });
     }
   }
-  const loaded = await loadConfigObject(cwd, config, configPath ? dirname(configPath) : cwd, options);
+  const loaded = await loadConfigObject(cwd, config, options);
   return legacyUnsupported && legacyUnsupported.length > 0 ? { ...loaded, legacyUnsupported } : loaded;
 }
 
 export async function loadConfigObject(
   cwd: string,
   input: LintConfig,
-  pluginResolutionDirectory = cwd,
   options: LoadConfigOptions = {}
 ): Promise<LoadedConfig> {
   validateConfigShape(input);
   const registries = createConfigRegistries();
-  const plugins = input.plugins ?? [];
-  if (isRecord(plugins)) {
-    for (const [namespace, module] of Object.entries(plugins)) {
-      if (!/^[^/\s]+$/.test(namespace) || !isRecord(module)) {
-        throw new ConfigError(`Plugin ${JSON.stringify(namespace)} must have a non-empty namespace without slashes or whitespace and an imported plugin object.`);
-      }
-      registerPlugin({ namespace, specifier: namespace, module }, registries);
+  const plugins = Object.entries(input.plugins ?? {});
+  for (const [namespace, module] of plugins) {
+    if (!/^[^/\s]+$/.test(namespace) || !isRecord(module)) {
+      throw new ConfigError(`Plugin ${JSON.stringify(namespace)} must have a non-empty namespace without slashes or whitespace and an imported plugin object.`);
     }
-  } else {
-    for (const plugin of await loadPlugins(pluginResolutionDirectory, plugins)) registerPlugin(plugin, registries);
+    registerPlugin(namespace, module, registries);
   }
   const merged = mergePresets(input, registries.presets);
   const legacyIgnores = options.ignorePatterns ?? await readLegacyIgnoreFile(cwd);
@@ -96,20 +89,15 @@ export async function loadConfigObject(
     config,
     fileRules: registries.fileRules,
     projectRules: registries.projectRules,
-    pluginNames: registries.pluginNames,
-    legacyRuleIds: registries.legacyRuleIds
+    pluginNames: plugins.map(([namespace]) => namespace)
   };
 }
 
 interface ConfigRegistries {
   readonly fileRules: Map<string, RuleModule<unknown>>;
   readonly projectRules: Map<string, ProjectRuleModule<unknown>>;
-  readonly pluginNames: Map<string, string>;
-  readonly legacyRuleIds: Map<string, string>;
   readonly presets: Map<string, LintConfig>;
 }
-
-type LoadedPlugin = Omit<Awaited<ReturnType<typeof loadPlugins>>[number], "path">;
 
 function createConfigRegistries(): ConfigRegistries {
   const presets = new Map<string, LintConfig>();
@@ -117,40 +105,29 @@ function createConfigRegistries(): ConfigRegistries {
   return {
     fileRules: new Map<string, RuleModule<unknown>>(Object.entries(fileRules)),
     projectRules: new Map<string, ProjectRuleModule<unknown>>(Object.entries(projectRules)),
-    pluginNames: new Map<string, string>(),
-    legacyRuleIds: new Map<string, string>(),
     presets
   };
 }
 
-function registerPlugin(plugin: LoadedPlugin, registries: ConfigRegistries): void {
-  for (const namespace of [plugin.namespace, ...(plugin.legacyNamespace ? [plugin.legacyNamespace] : [])]) {
-    registerPluginNamespace(plugin, namespace, registries);
+function registerPlugin(namespace: string, plugin: PluginModule, registries: ConfigRegistries): void {
+  for (const [id, rule] of Object.entries(plugin.rules ?? {})) {
+    const qualified = qualifyRuleId(namespace, id);
+    assertNewRule(qualified, registries);
+    registries.fileRules.set(qualified, rule);
   }
-}
-
-function registerPluginNamespace(plugin: LoadedPlugin, namespace: string, registries: ConfigRegistries): void {
-  const legacy = namespace !== plugin.namespace;
-  if (!legacy) registries.pluginNames.set(namespace, plugin.specifier);
-  registerPluginRules(plugin, namespace, registries.fileRules, registries.legacyRuleIds, plugin.module.rules, legacy);
-  registerPluginRules(plugin, namespace, registries.projectRules, registries.legacyRuleIds, plugin.module.projectRules, legacy);
-  for (const [name, preset] of Object.entries(plugin.module.configs ?? {})) {
+  for (const [id, rule] of Object.entries(plugin.projectRules ?? {})) {
+    const qualified = qualifyRuleId(namespace, id);
+    assertNewRule(qualified, registries);
+    registries.projectRules.set(qualified, rule);
+  }
+  for (const [name, preset] of Object.entries(plugin.configs ?? {})) {
     registries.presets.set(`${namespace}/${name}`, qualifyConfig(namespace, preset));
   }
 }
 
-function registerPluginRules<T>(
-  plugin: LoadedPlugin,
-  namespace: string,
-  rules: Map<string, T>,
-  legacyRuleIds: Map<string, string>,
-  pluginRules: Readonly<Record<string, T>> | undefined,
-  legacy: boolean
-): void {
-  for (const [id, rule] of Object.entries(pluginRules ?? {})) {
-    const qualifiedId = qualifyRuleId(namespace, id);
-    rules.set(qualifiedId, rule);
-    if (legacy) legacyRuleIds.set(qualifiedId, qualifyRuleId(plugin.namespace, id));
+function assertNewRule(id: string, registries: ConfigRegistries): void {
+  if (registries.fileRules.has(id) || registries.projectRules.has(id)) {
+    throw new ConfigError(`Plugin rule ${JSON.stringify(id)} is already registered.`);
   }
 }
 
@@ -202,9 +179,7 @@ function mergeConfigs(left: LintConfig, right: LintConfig): LintConfig {
     rules: { ...left.rules, ...right.rules },
     overrides: [...(left.overrides ?? []), ...(right.overrides ?? [])],
     ignores: [...(left.ignores ?? []), ...(right.ignores ?? [])],
-    plugins: isRecord(left.plugins) || isRecord(right.plugins)
-      ? { ...(isRecord(left.plugins) ? left.plugins : {}), ...(isRecord(right.plugins) ? right.plugins : {}) }
-      : [...(left.plugins ?? []), ...(right.plugins ?? [])]
+    plugins: { ...left.plugins, ...right.plugins }
   };
 }
 

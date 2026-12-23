@@ -73,7 +73,7 @@ export async function lintFilesWithConfig(paths: readonly string[], options: Lin
 
 async function loadRequestedConfig(cwd: string, options: LintOptions): Promise<LoadedConfig> {
   const loadOptions = options.ignorePatterns ? { ignorePatterns: options.ignorePatterns } : {};
-  return options.config ? loadConfigObject(cwd, options.config, cwd, loadOptions) : loadConfig(cwd, options.configPath, loadOptions);
+  return options.config ? loadConfigObject(cwd, options.config, loadOptions) : loadConfig(cwd, options.configPath, loadOptions);
 }
 
 async function processFiles(

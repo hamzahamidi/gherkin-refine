@@ -1,20 +1,24 @@
 import type { EffectiveConfig, LoadedConfig } from "./index.js";
 import type { RuleSetting, Severity } from "../types.js";
 import { ConfigError } from "./errors.js";
-import { configuredRuleIds, normalizeRuleSetting } from "./settings.js";
+import { normalizeRuleSetting, projectRuleOptions } from "./settings.js";
 
 export function validateConfiguration(
   loaded: LoadedConfig,
   file?: { readonly path: string; readonly settings: EffectiveConfig }
 ): void {
-  const configured = configuredRuleIds(loaded.config);
-  assertNoDuplicateLegacyRules(loaded.legacyRuleIds, configured);
-  if (file) validateFileConfiguration(loaded, file.path, file.settings);
   const entries: ConfiguredRuleEntry[] = [];
   appendConfiguredRules(entries, loaded.config.rules, "configuration");
   for (const override of loaded.config.overrides ?? []) {
-    appendConfiguredRules(entries, override.rules, "configuration override");
+    for (const [id, setting] of Object.entries(override.rules ?? {})) {
+      const normalized = normalizeRuleSetting(setting);
+      if (loaded.projectRules.has(id) && normalized.options !== undefined) {
+        throw new ConfigError(`Set options for project rule ${JSON.stringify(id)} in the top-level configuration.`);
+      }
+      entries.push({ id, setting: normalized, filePath: "configuration override" });
+    }
   }
+  if (file) validateFileConfiguration(loaded, file.path, file.settings);
   validateRuleEntries(loaded, entries);
 }
 
@@ -22,14 +26,6 @@ interface ConfiguredRuleEntry {
   readonly id: string;
   readonly setting: Readonly<{ severity: Severity; options: unknown }>;
   readonly filePath: string;
-}
-
-function assertNoDuplicateLegacyRules(legacyRuleIds: ReadonlyMap<string, string>, configured: ReadonlySet<string>): void {
-  for (const [legacyId, ruleId] of legacyRuleIds) {
-    if (configured.has(legacyId) && configured.has(ruleId)) {
-      throw new ConfigError(`Rules ${JSON.stringify(legacyId)} and ${JSON.stringify(ruleId)} are the same rule; configure only ${JSON.stringify(ruleId)}.`);
-    }
-  }
 }
 
 export function validateFileConfiguration(loaded: LoadedConfig, filePath: string, effective: EffectiveConfig): void {
@@ -50,7 +46,8 @@ function validateRuleEntries(loaded: LoadedConfig, entries: readonly ConfiguredR
     const module = loaded.fileRules.get(id) ?? loaded.projectRules.get(id);
     if (!module) throw new ConfigError(`Unknown rule ${JSON.stringify(id)} in configuration.`);
     if (setting.severity === "off" && setting.options === undefined) continue;
-    const options = setting.options ?? module.meta.defaultOptions ?? {};
+    const configuredOptions = loaded.projectRules.has(id) ? projectRuleOptions(loaded.config, id) : setting.options;
+    const options = configuredOptions ?? module.meta.defaultOptions ?? {};
     if (module.validateOptions && !module.validateOptions(options)) {
       const reason = module.optionsError?.(options);
       const detail = reason ? `: ${reason}` : "";

@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,6 +11,7 @@ const FEATURE = "Feature: Tags\n\n  @a @b\n  Scenario: two tags\n    Given a ste
 
 let cwd: string;
 let example: string;
+let plugin: api.PluginModule;
 
 beforeAll(async () => {
   const docs = await readFile(new URL("../docs/plugins.md", import.meta.url), "utf8");
@@ -22,6 +24,7 @@ beforeAll(async () => {
   await writeFile(join(directory, "index.js"), javascript.replace(PACKAGE_IMPORT, "const { defineRule, forEachScenario } = globalThis.gherkinRefineApi;"));
   await writeFile(join(directory, "package.json"), JSON.stringify({ name: "gherkin-refine-plugin-max-tags", type: "module", main: "index.js" }));
   Object.assign(globalThis, { gherkinRefineApi: api });
+  ({ default: plugin } = await import(pathToFileURL(join(directory, "index.js")).href));
 });
 
 afterAll(async () => {
@@ -33,7 +36,7 @@ function lintWith(setting: unknown) {
   return api.lintText(FEATURE, {
     cwd,
     filePath: "tags.feature",
-    config: { extends: [], plugins: ["gherkin-refine-plugin-max-tags"], rules: { "max-tags/max-scenario-tags": setting as never } }
+    config: { extends: [], plugins: { "max-tags": plugin }, rules: { "max-tags/max-scenario-tags": setting as never } }
   });
 }
 

@@ -45,6 +45,7 @@ export default defineConfig({
           { text: "Compare with gherkin-lint", link: "/comparison" },
           { text: "Configuration", link: "/configuration" },
           { text: "Plugins", link: "/plugins" },
+          { text: "Upgrade to 2.0", link: "/upgrade-2" },
           { text: "AI agent integration", link: "/agent-integration" }
         ]
       },

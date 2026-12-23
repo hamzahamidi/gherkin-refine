@@ -8,7 +8,7 @@ const FIELD_CHECKS: readonly FieldCheck[] = [
   ["rules", isRecord, "Configuration field rules must be an object."],
   ["overrides", (value) => Array.isArray(value) && value.every(isRecord), "Configuration field overrides must be an array of objects."],
   ["ignores", isStringArray, "Configuration field ignores must be an array of glob patterns."],
-  ["plugins", (value) => isStringArray(value) || isRecord(value), "Configuration field plugins must be an array of package names or a map of imported plugins."],
+  ["plugins", isRecord, "Configuration field plugins must be a map of imported plugins. Import each plugin from a JS or TS config and assign it a namespace."],
   ["reportUnusedDisableDirectives", (value) => typeof value === "boolean", "Configuration field reportUnusedDisableDirectives must be a boolean."],
   ["maxConcurrency", isPositiveInteger, "Configuration field maxConcurrency must be a positive integer."],
   ["maxFixPasses", isPositiveInteger, "Configuration field maxFixPasses must be a positive integer."]
@@ -67,6 +67,7 @@ export function severityOf(input: unknown): Severity {
   throw new ConfigError(`Invalid rule severity ${JSON.stringify(input)}. Use off, warn, error, 0, 1, or 2.`);
 }
 
-export function configuredRuleIds(config: LintConfig): ReadonlySet<string> {
-  return new Set([...Object.keys(config.rules ?? {}), ...(config.overrides ?? []).flatMap((override) => Object.keys(override.rules ?? {}))]);
+export function projectRuleOptions(config: LintConfig, ruleId: string): unknown {
+  const setting = config.rules?.[ruleId];
+  return setting === undefined ? undefined : normalizeRuleSetting(setting).options;
 }

@@ -1,4 +1,5 @@
 import type { Diagnostic, LintDocument, RuleModule, Severity } from "../types.js";
+import { projectRuleOptions } from "../config/settings.js";
 import type { EffectiveConfig, LoadedConfig } from "../config/index.js";
 import { LintExecutionError, throwIfAborted } from "./errors.js";
 import { compareText } from "./ordering.js";
@@ -14,7 +15,7 @@ export async function runFileRules(
     throwIfAborted(signal);
     const setting = settings.get(ruleId);
     if (!setting || setting.severity === "off") continue;
-    await invokeRule(ruleId, rule, setting, document, diagnostics, signal, loaded.pluginNames);
+    await invokeRule(ruleId, rule, setting, document, diagnostics, signal);
   }
   return diagnostics;
 }
@@ -31,16 +32,15 @@ export async function runProjectRules(
 
   for (const [ruleId, rule] of [...loaded.projectRules.entries()].sort(([left], [right]) => compareText(left, right))) {
     throwIfAborted(signal);
-    const settings = documents.flatMap((document) => {
-      const setting = settingsByPath.get(document.filePath)?.rules.get(ruleId);
-      return setting && setting.severity !== "off" ? [{ document, setting }] : [];
+    const enabled = documents.some(({ filePath }) => {
+      const setting = settingsByPath.get(filePath)?.rules.get(ruleId);
+      return setting !== undefined && setting.severity !== "off";
     });
-    const first = settings[0];
-    if (!first) continue;
+    if (!enabled) continue;
 
     const context = {
       documents,
-      options: first.setting.options ?? rule.meta.defaultOptions ?? {},
+      options: projectRuleOptions(loaded.config, ruleId) ?? rule.meta.defaultOptions ?? {},
       signal: signal ?? new AbortController().signal,
       report(input: Diagnostic) {
         const fileSetting = settingsByPath.get(input.filePath)?.rules.get(ruleId);
@@ -53,7 +53,7 @@ export async function runProjectRules(
     try {
       await rule.run(context);
     } catch (error) {
-      throw ruleFailure(error, `Project rule ${ruleId}`, pluginFor(ruleId, loaded.pluginNames));
+      throw ruleFailure(error, `Project rule ${ruleId}`, pluginFor(ruleId));
     }
   }
   return diagnostics;
@@ -65,8 +65,7 @@ async function invokeRule(
   setting: Readonly<{ severity: Severity; options: unknown }>,
   document: LintDocument,
   diagnostics: Diagnostic[],
-  signal: AbortSignal | undefined,
-  pluginNames: ReadonlyMap<string, string>
+  signal: AbortSignal | undefined
 ): Promise<void> {
   const context = {
     document,
@@ -80,13 +79,12 @@ async function invokeRule(
   try {
     await rule.run(context);
   } catch (error) {
-    throw ruleFailure(error, `Rule ${ruleId}`, pluginFor(ruleId, pluginNames), ` for ${document.filePath}`);
+    throw ruleFailure(error, `Rule ${ruleId}`, pluginFor(ruleId), ` for ${document.filePath}`);
   }
 }
 
-function pluginFor(ruleId: string, pluginNames: ReadonlyMap<string, string>): string {
-  const namespace = ruleId.includes("/") ? ruleId.split("/")[0] : undefined;
-  return namespace ? pluginNames.get(namespace) ?? namespace : "core";
+function pluginFor(ruleId: string): string {
+  return ruleId.includes("/") ? ruleId.slice(0, ruleId.indexOf("/")) : "core";
 }
 
 function ruleFailure(error: unknown, subject: string, plugin: string, fileContext = ""): LintExecutionError {

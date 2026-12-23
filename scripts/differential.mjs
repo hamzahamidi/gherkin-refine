@@ -181,7 +181,8 @@ for (let i = 0; i < Math.ceil(count / 5); i += 1) {
         api.forEachRule(document, emit("rule")); api.forEachScenario(document, emit("scenario")); api.forEachStep(document, emit("step"));
         api.forEachExamples(document, emit("examples")); api.forEachTag(document, emit("tag"));
       } } } };\n`);
-    const config = { extends: [], plugins: ["gherkin-refine-plugin-probe"], rules: { ...pick(variants), "probe/language": "error", "probe/walk": "error" } };
+    const { default: probePlugin } = await import(pathToFileURL(join(probe, "index.js")).href);
+    const rules = { ...pick(variants), "probe/language": "error", "probe/walk": "error" };
     await mkdir(join(root, "a"), { recursive: true });
     await writeFile(join(root, "a", "base.feature"), feature());
     await writeFile(join(outside, "escaped.feature"), feature());
@@ -200,15 +201,17 @@ for (let i = 0; i < Math.ceil(count / 5); i += 1) {
     const inputs = pick([["."], ["a"], ["**/*.feature"], ["missing"], ["a/*.feature", "."], ["nomatch/*.feature"],
       ["link.feature"], ["linkdir"], ["linkdir/"], ["dead.feature"], ["out"], ["out", "a"], ["linkdir/*.feature"], ["locked/x.feature"],
       ["locked"], ["a", "linkdir", "link.feature"], ["./a/../link.feature"], ["a\\*.feature"], [join(root, "a")], ["*.feature"]]);
-    const run = (api) => settle(async () => {
+    const run = ({ api, version }) => settle(async () => {
+      const plugins = Number(version.split(".")[0]) >= 2 ? { probe: probePlugin } : ["gherkin-refine-plugin-probe"];
+      const config = { extends: [], plugins, rules };
       globalThis.__walkApi = api;
       const result = await api.lintFiles(inputs, { cwd: root, config, fixDryRun: chance(0.5) });
       return [result, api.formatResult(result, "sarif", { cwd: root })];
     });
     const seed = state;
-    const left = await run(base.api);
+    const left = await run(base);
     state = seed;
-    const right = await run(branch.api);
+    const right = await run(branch);
     if (!same(left, right)) report("lintFiles", { inputs }, left, right);
   } finally {
     await chmod(join(root, "locked"), 0o755).catch(() => {});

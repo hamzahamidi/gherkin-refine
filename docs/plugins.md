@@ -1,6 +1,6 @@
 # Plugins
 
-Plugins are trusted ESM modules. They can export file rules, project rules, and named presets.
+Plugins are trusted JavaScript modules. They can export file rules, project rules, and named presets.
 
 ```js
 export default {
@@ -30,39 +30,25 @@ export default {
 };
 ```
 
+Register the installed plugin in your configuration.
+
 ```js
+import company from "gherkin-refine-plugin-company";
+
 export default {
-  plugins: ["gherkin-refine-plugin-company"],
+  plugins: { company },
   extends: ["recommended", "company/recommended"],
   rules: { "company/company-tag-policy": "warn" }
 };
 ```
 
-Rule calls may return a Promise. The engine awaits every call. A rejected rule fails linting with exit code 2 and identifies the plugin, rule, and file. Plugin imports resolve from the configuration directory. Missing plugins are not installed. There is no plugin sandbox and no network access in core rules.
+Rule calls may return a Promise. The engine awaits every call. A rejected rule fails linting with exit code 2 and identifies the plugin, rule, and file. Import plugin packages from your configuration file after installing them in your project. There is no plugin sandbox and no network access in core rules.
 
-## Import a plugin under an explicit name
+## Rule IDs and package entries
 
-In JS or TS configuration, import the plugin and give it a name in the `plugins` map. That name is the prefix for its rules and presets.
+The key in the `plugins` map is the namespace. With `plugins: { company }`, a rule called `check` gets the ID `company/check`. A rule exported with a qualified ID keeps that ID. A duplicate ID across plugin file rules or project rules is a configuration error.
 
-```js
-import team from "gherkin-refine-plugin-company";
-
-export default {
-  plugins: { company: team },
-  extends: ["recommended", "company/recommended"],
-  rules: { "company/company-tag-policy": "warn" }
-};
-```
-
-Node chooses the package entry for the import. For a package with separate ESM and CommonJS entries, use `createRequire(import.meta.url)` if your config needs the CommonJS entry. JSON configs can continue using their existing list of plugin names in this release.
-
-## Rule IDs
-
-A rule ID is the plugin namespace, a slash, and the rule key. The namespace is the last segment of the plugin's package name without a `gherkin-refine-plugin-`, `gherkinlint-plugin-` or `eslint-plugin-` prefix, so `gherkin-refine-plugin-company` and `@acme/gherkin-refine-plugin-company` both give `company/company-tag-policy`. A plugin loaded from a path with no `package.json` above it takes its file name without the extension as namespace, so `./plugin/max-tags.ts` gives `max-tags/max-scenario-tags`. The earlier ID with the extension, `max-tags.ts/max-scenario-tags`, still works in configuration and suppression comments.
-
-The earlier ID prints a deprecation warning on stderr, and configuring a rule under both IDs is an error. When two path plugins share a file name stem, both keep the extension in their namespace; two plugins that still share a namespace are an error.
-
-Plugins resolve with Node.js `require.resolve` first, so a package with both `import` and `require` exports loads its `require` entry. A package that only exports for `import` resolves like Node.js does for `import`: through its `exports`, in declaration order, with `*` patterns. A subpath such as `pkg/rules` must be exported when the package declares `exports`; a package entry with no matching condition still falls back to `module`, then `main`. A `package.json` that exists but cannot be read or parsed stops linting instead of falling back to a package in a parent directory. Node.js built-in modules such as `node:fs` are rejected as plugins.
+Node resolves imports from the config file. For a package with separate ESM and CommonJS entries, use `createRequire(import.meta.url)` when the config needs the CommonJS entry. See the [2.0 upgrade guide](upgrade-2.md) for converting string lists and JSON config.
 
 ## Rule options
 
@@ -111,6 +97,6 @@ A project rule exports under `projectRules` and checks the whole file set in one
 
 - `documents` holds every linted document that parsed, including files where the rule is off.
 - `report` takes a diagnostic with `filePath`. The engine replaces `ruleId` and `severity`, drops reports for files where the rule is off or that are not part of the run, applies each file's severity, and drops any `fix`: project rules cannot autofix.
-- `options` come from the first file, in path order, where the rule is enabled. Overrides can change a project rule's severity for each file, but not its options.
+- `options` come from the top-level rule setting or the rule defaults. Overrides can set project-rule severity for each file. Defining project-rule options in an override is a configuration error.
 
 Programmatic callers can pass a custom formatter function to `formatResult(result, formatter)`. Formatters receive a completed result and return a string. The CLI supports the built in formatters.

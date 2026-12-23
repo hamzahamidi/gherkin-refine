@@ -39,7 +39,7 @@ flowchart TB
 
 | Stage | Source |
 | --- | --- |
-| Configuration and plugins | `src/config/index.ts`, `src/config/plugins.ts` |
+| Configuration and plugins | `src/config/index.ts`, `src/config/settings.ts` |
 | File discovery | `src/core/files.ts` |
 | Orchestration, writes and result | `src/core/engine.ts` |
 | Parsing and traversal helpers | `src/parser/document.ts` |
@@ -49,7 +49,7 @@ flowchart TB
 | Formatters | `src/formatters/index.ts` |
 | Built-in rules | `src/rules/core/` for native rules, `src/rules/legacy/` for gherkin-lint rules |
 
-The CLI loads configuration and registers plugins once per invocation. The engine resolves settings once for each candidate file. A selected file carries those settings through validation, file and project rules, fix passes, and suppression reporting. Config inspection validates the same rule settings as linting. See [configuration inspection](configuration.md#inspect-settings-for-a-file).
+The CLI loads configuration and registers explicitly named plugins once per invocation. Node.js resolves plugin imports from the config file. The engine resolves settings once for each candidate file. A selected file carries those settings through validation, file and project rules, fix passes, and suppression reporting. Config inspection validates the same rule settings as linting. See [configuration inspection](configuration.md#inspect-settings-for-a-file).
 
 `LintDocument` keeps original text, line starts, normalized paths, and the Cucumber AST. Traversal helpers visit Scenarios both directly under Feature and under Rule.
 
