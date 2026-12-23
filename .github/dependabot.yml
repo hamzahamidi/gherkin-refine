@@ -15,17 +15,8 @@ updates:
           - "@vitest/coverage-v8"
         update-types:
           - major
-      runtime-npm:
-        applies-to: version-updates
-        dependency-type: production
-        patterns:
-          - "*"
-        update-types:
-          - minor
-          - patch
       routine-npm:
         applies-to: version-updates
-        dependency-type: development
         patterns:
           - "*"
         update-types:
