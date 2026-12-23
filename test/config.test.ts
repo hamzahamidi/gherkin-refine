@@ -1,7 +1,6 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { lintFiles } from "../src/index.js";
 import { ConfigError, defineConfig, effectiveConfig, findConfig, loadConfig, loadConfigObject, normalizeRuleSetting, validateConfiguration } from "../src/config/index.js";
@@ -99,62 +98,6 @@ describe("configuration validation", () => {
   });
 });
 
-describe("plugin resolution", () => {
-  it.each([
-    { exports: { ".": { import: "./index.mjs" } } },
-    { exports: { ".": [null, { browser: "./missing.mjs" }, { node: { import: "./index.mjs" } }] } },
-    { exports: { ".": { import: [null, "./index.mjs"] } } },
-    { exports: { ".": { import: "./index.mjs" } }, module: "./index.mjs" },
-    { exports: {}, main: "./index.mjs" },
-    { exports: {} }
-  ])("resolves import-only or legacy package entry points %j", async (manifest) => {
-    const cwd = await tempDirectory();
-    const pluginDirectory = join(cwd, "node_modules", "@fixture", "gherkin-refine-plugin-demo");
-    await mkdir(pluginDirectory, { recursive: true });
-    await writeFile(join(pluginDirectory, "package.json"), JSON.stringify({ name: "@fixture/gherkin-refine-plugin-demo", type: "module", ...manifest }));
-    const module = 'export const rules = { check: { meta: { description: "check", category: "correctness", recommended: false }, run() {} } };';
-    await writeFile(join(pluginDirectory, "index.mjs"), module);
-    await writeFile(join(pluginDirectory, "index.js"), module);
-    const nested = join(cwd, "nested");
-    await mkdir(nested);
-    const loaded = await loadConfigObject(nested, { extends: [], plugins: ["@fixture/gherkin-refine-plugin-demo"] });
-    expect(loaded.fileRules.has("demo/check")).toBe(true);
-    expect(loaded.pluginNames.get("demo")).toBe("@fixture/gherkin-refine-plugin-demo");
-  });
-
-  it("loads file URLs and relative modules and deduplicates plugin specifiers", async () => {
-    const cwd = await tempDirectory();
-    await writeFile(join(cwd, "package.json"), JSON.stringify({ name: "eslint-plugin-local" }));
-    const path = join(cwd, "plugin.mjs");
-    await writeFile(path, 'export default { configs: { empty: { overrides: [{ files: "*.feature" }] } }, rules: { "other/check": { meta: { description: "check", category: "correctness", recommended: false }, run() {} } } };');
-    for (const specifier of ["./plugin.mjs", path, pathToFileURL(path).href]) {
-      const loaded = await loadConfigObject(cwd, { plugins: [specifier, specifier], extends: ["local/empty"] });
-      expect(loaded.pluginNames.size).toBe(1);
-      expect(loaded.fileRules.has("other/check")).toBe(true);
-      expect(loaded.config.overrides).toEqual([{ files: "*.feature" }]);
-    }
-  });
-
-  it("resolves package subpaths and presets without rule maps", async () => {
-    const cwd = await tempDirectory();
-    const directory = join(cwd, "node_modules", "gherkin-refine-plugin-demo");
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(directory, "package.json"), JSON.stringify({ name: "gherkin-refine-plugin-demo", type: "module", exports: { ".": { import: "./index.mjs" }, "./sub.mjs": "./sub.mjs" } }));
-    await writeFile(join(directory, "sub.mjs"), 'export default { configs: { empty: {} } };');
-    const loaded = await loadConfigObject(cwd, { plugins: ["gherkin-refine-plugin-demo/sub.mjs"], extends: ["demo/empty"] });
-    expect(loaded.config.rules).toEqual({});
-  });
-
-  it("rejects missing plugins and package entry points outside the package", async () => {
-    const cwd = await tempDirectory();
-    await expect(loadConfigObject(cwd, { plugins: ["gherkin-refine-plugin-missing"] })).rejects.toThrow("Package resolution did not find");
-    const directory = join(cwd, "node_modules", "gherkin-refine-plugin-escape");
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(directory, "package.json"), JSON.stringify({ name: "gherkin-refine-plugin-escape", exports: { import: "../../outside.mjs" } }));
-    await expect(loadConfigObject(cwd, { plugins: ["gherkin-refine-plugin-escape"] })).rejects.toThrow("resolves outside its package directory");
-  });
-});
-
 describe("plugin configuration", () => {
   it("resolves plugins beside an explicit config and qualifies preset override rules", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "gherkin-refine-config-"));
@@ -164,10 +107,10 @@ describe("plugin configuration", () => {
     await mkdir(pluginDirectory, { recursive: true });
     await mkdir(join(cwd, "features"), { recursive: true });
     await mkdir(join(cwd, "legacy"), { recursive: true });
-    await writeFile(join(configDirectory, "gherkin-refine.config.json"), JSON.stringify({
-      plugins: ["gherkinlint-plugin-demo"],
-      extends: ["demo/recommended"]
-    }));
+    await writeFile(join(configDirectory, "gherkin-refine.config.mjs"), `
+      import demo from "gherkinlint-plugin-demo";
+      export default { plugins: { demo }, extends: ["demo/recommended"] };
+    `);
     await writeFile(join(pluginDirectory, "package.json"), JSON.stringify({
       name: "gherkinlint-plugin-demo",
       type: "module",
@@ -194,7 +137,7 @@ describe("plugin configuration", () => {
 
     const result = await lintFiles([featurePath, legacyPath], {
       cwd,
-      configPath: "config/gherkin-refine.config.json"
+      configPath: "config/gherkin-refine.config.mjs"
     });
 
     expect(result.results.map(({ filePath, diagnostics }) => [filePath, diagnostics.map(({ ruleId }) => ruleId)])).toEqual([
@@ -250,7 +193,7 @@ describe("explicit plugin names", () => {
       };
     `);
     const loaded = await loadConfig(cwd);
-    expect([...loaded.pluginNames.keys()]).toEqual(["dual", "only", "commonjs"]);
+    expect(loaded.pluginNames).toEqual(["dual", "only", "commonjs"]);
   });
 
   it.each([{ "": {} }, { "a/b": {} }, { team: "package-name" }])("rejects malformed plugin maps %j", async (plugins) => {

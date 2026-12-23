@@ -32,7 +32,7 @@ The `engines` field in `package.json` sets the minimum, currently Node.js 22.18.
 
 ## gherkin-lint compatibility
 
-The `gherkin-lint` command, `.gherkin-lintrc` and `.gherkin-lintignore` stay supported in every 1.x release. CI runs `gherkin-lint` 4.2.4 on fixtures that cover each of its rules and compares the findings of both tools rule by rule, by location, line content, file, count or subset. The [migration guide](docs/migration.md) lists the known differences.
+The `gherkin-lint` command, `.gherkin-lintrc` and `.gherkin-lintignore` are supported in 1.x and 2.0. CI runs `gherkin-lint` 4.2.4 on fixtures that cover each of its rules and compares the findings of both tools rule by rule, by location, line content, file, count or subset. The [migration guide](docs/migration.md) lists the known differences.
 
 ## If maintenance stops
 
